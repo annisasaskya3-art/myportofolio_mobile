@@ -9,16 +9,21 @@ void main() {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({required this.apiClient, super.key});
+  const MyApp({required this.apiClient, this.initialToken, super.key});
 
   final ApiClient apiClient;
+
+  /// Token awal untuk sesi yang sudah login (dipakai oleh test).
+  final String? initialToken;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         Provider.value(value: apiClient),
-        ChangeNotifierProvider(create: (_) => AuthState(apiClient)),
+        ChangeNotifierProvider(
+          create: (_) => AuthState(apiClient, initialToken: initialToken),
+        ),
       ],
       child: MaterialApp(
         title: 'My Portfolio',
