@@ -294,6 +294,87 @@ Saya melampirkan zip proyek dan deskripsi tugas dari web PBP, lalu meminta AI me
 - Kode dari AI memakai `import 'package:flutter/material.dart'`. Ternyata di versi Flutter saya import itu sudah deprecated, dan `flutter analyze` menemukan 7 isu. Saya memperbaikinya dengan menambah paket `material_ui` dan mengganti import di semua file, sampai analyzer memberikan output `No issues found!`.
 - AI tidak bisa melihat tampilan aplikasi, jadi saya sendiri yang menguji alur: form dari kartu dan drawer, input kosong dan valid, tanggal selesai yang lebih awal dari tanggal mulai, dan tombol Home dari halaman form.
 - AI tidak mengelola Git saya. Saya sendiri yang membuat commit bertahap dengan pesan yang jelas dan melakukan push.
-- [tambahkan perbaikan manual lain yang benar-benar kamu lakukan, misalnya mengganti teks, label field, atau tampilan]
+
+Seluruh hasil bantuan AI saya tinjau, uji, dan sesuaikan dengan struktur proyek. Saya bertanggung jawab atas pemahaman dan pengumpulan hasil akhir tugas ini.
+
+---
+
+### Individual Assignment 9
+1. Mengapa menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)`?
+
+Saya menggunakan `json_serializable` supaya proses mengubah data antara JSON dan object Dart menjadi lebih praktis dan aman. Kalau menggunakan `Map<String, dynamic>` secara manual, nama key harus ditulis sendiri di setiap widget. Hal ini cukup rawan typo, misalnya menulis `categoryLabel` padahal backend membutuhkan `category_label`. Kesalahan seperti ini tidak terdeteksi oleh compiler dan baru diketahui ketika aplikasi dijalankan.
+
+Dengan `FieldRename.snake`, perubahan nama dari camelCase ke snake_case dilakukan secara otomatis. Selain itu, tipe data setiap field juga bisa diperiksa sehingga lebih mudah menghindari kesalahan.
+
+Sementara itu, `@JsonKey(includeToJson: false)` digunakan untuk field yang nilainya sudah diatur oleh server, seperti `id`, `category_label`, `started_at`, `ended_at`, dan `star_count`. Jadi, field tersebut tidak ikut dikirim ketika aplikasi melakukan POST ke backend. Hal ini juga sesuai dengan implementasi backend saya yang memang mengabaikan `started_at` dari klien.
+
+Salah satu bug yang bisa dicegah adalah pada model `Experience`. Field `thumbnail` di Django boleh bernilai `null`, sehingga beberapa data bisa memiliki `"thumbnail": null`. Jika langsung dipaksakan menjadi `String`, aplikasi bisa mengalami error karena menerima nilai `null`. Dengan `@JsonKey(defaultValue: '')`, nilai tersebut otomatis diubah menjadi string kosong sehingga aplikasi tetap bisa menampilkan daftar pengalaman tanpa crash.
+
+2. Mengapa Future untuk `FutureBuilder` dibuat di `initState()` dan mengapa `ApiClient` menggunakan `ApiException`?
+
+Future dibuat di dalam `initState()` supaya request API tidak dilakukan berulang kali setiap halaman mengalami rebuild. Dalam Flutter, `build()` bisa dipanggil berkali-kali, misalnya ketika ada perubahan tampilan, pemanggilan `setState()`, atau perubahan dari parent widget.
+
+Kalau Future dibuat langsung di dalam `build()`, setiap rebuild bisa memicu request HTTP baru. Akibatnya, loading bisa muncul berulang kali dan server menerima request yang sebenarnya tidak diperlukan.
+
+Dengan menyimpan Future di `initState()`, request cukup dilakukan sekali ketika halaman pertama kali dibuat. Jika ingin mengambil data kembali, saya bisa memanggil `_reload()`, misalnya ketika pengguna melakukan pull-to-refresh atau menekan tombol Retry.
+
+Selain itu, `ApiClient` menggunakan `ApiException` daripada mengembalikan `null` ketika terjadi kesalahan. Alasannya, setiap kegagalan API bisa memiliki penyebab yang berbeda. Misalnya, status 401 berarti autentikasi bermasalah, 403 berarti pengguna tidak memiliki izin, sedangkan 500 menunjukkan adanya masalah pada server.
+
+Dengan `ApiException(statusCode, message)`, informasi mengenai status dan pesan error tetap bisa diteruskan ke halaman yang memanggil API. Aplikasi kemudian bisa memberikan penanganan yang sesuai, seperti menghapus sesi dan meminta pengguna login kembali ketika mendapat 401, atau menampilkan pesan error dari DRF melalui `SnackBar`.
+
+Pada halaman daftar, error tersebut juga bisa ditangkap melalui `snapshot.hasError` di `FutureBuilder`, sehingga pengguna dapat mencoba memuat ulang data menggunakan tombol Retry.
+
+3. Apa perbedaan `SessionAuthentication` dan `TokenAuthentication`, serta mengapa mobile menggunakan token?
+
+`SessionAuthentication` menggunakan session yang disimpan di server. Ketika pengguna login melalui browser, browser akan menyimpan cookie `sessionid` dan mengirimkannya secara otomatis pada request berikutnya. Karena cookie dikirim otomatis, metode ini juga membutuhkan perlindungan CSRF untuk request yang mengubah data. Oleh karena itu, session lebih cocok digunakan untuk aplikasi web.
+
+Sementara itu, `TokenAuthentication` menggunakan token yang dikirim secara eksplisit melalui header `Authorization: Token <key>`. Metode ini lebih sesuai untuk aplikasi mobile karena Flutter dapat mengirimkan token pada setiap request tanpa bergantung pada cookie browser.
+
+Token juga bisa dicabut dengan menghapus data token pengguna di Django Admin. Setelah itu, request berikutnya akan menghasilkan status 401 dan bisa ditangani oleh aplikasi.
+
+Pada proyek saya, aplikasi mobile `myportofolio_mobile` menggunakan token authentication, sedangkan session authentication tetap diaktifkan untuk kebutuhan web. Hal ini karena halaman web seperti login Django, admin, dan `fetch()` pada `experience.html` masih menggunakan session untuk mengenali pengguna.
+
+Jika session tidak diaktifkan, informasi seperti `is_starred` dan `can_edit` pada halaman web bisa tidak terbaca dengan benar. Dengan mengaktifkan keduanya, satu backend dapat melayani kebutuhan autentikasi web maupun mobile. DRF akan mencoba metode autentikasi berdasarkan urutan yang sudah ditentukan di `DEFAULT_AUTHENTICATION_CLASSES`.
+
+4. Apa peran job `build` dan `build_apk`, apa saja pemeriksaan dari `very_good_workflows`, dan mengapa `*.g.dart` dimasukkan ke `.gitignore`?
+
+Pada GitHub Actions, job build berfungsi untuk memastikan kode Flutter saya sudah memenuhi beberapa pemeriksaan sebelum aplikasi dibangun. Job ini menggunakan reusable workflow dari VeryGoodOpenSource, yaitu flutter_package.yml@v2.
+
+Secara umum, workflow tersebut akan mengambil kode dari repository, menyiapkan Flutter, menjalankan flutter pub get, kemudian menjalankan perintah build_runner yang sudah saya konfigurasi. Setelah itu, dilakukan beberapa pemeriksaan, yaitu format kode menggunakan dart format, analisis kode menggunakan flutter analyze, dan pengujian menggunakan flutter test beserta laporan coverage.
+
+Jika salah satu pemeriksaan gagal, job build akan dinyatakan gagal.
+
+Sementara itu, job build_apk bertugas menghasilkan file APK yang bisa digunakan untuk instalasi aplikasi Android. Job ini hanya dijalankan jika job build berhasil, karena menggunakan needs: build. Di dalamnya, Flutter dan dependency disiapkan kembali, kemudian build_runner dijalankan dan aplikasi dibangun menggunakan perintah flutter build apk --release. Hasil akhirnya berupa app-release.apk yang diunggah sebagai artifact bernama app-release-apk dan bisa diunduh melalui halaman GitHub Actions.
+
+Untuk file *.g.dart, saya memasukkannya ke .gitignore karena file tersebut merupakan hasil generate otomatis dari json_serializable, bukan file yang perlu diedit secara langsung. File ini bisa dibuat kembali menggunakan build_runner berdasarkan model dan konfigurasi dependency di proyek.
+
+Jika ikut di-commit, file tersebut berpotensi membuat perubahan Git menjadi lebih ramai dan menimbulkan konflik ketika model mengalami perubahan. Oleh karena itu, cukup file sumbernya saja yang disimpan di repository. Nantinya, GitHub Actions akan membuat ulang file *.g.dart sebelum melakukan analisis maupun build, sehingga proses CI tetap bisa berjalan dengan baik.
+
+### AI Disclosure (Assignment 9)
+
+#### Tools yang dipakai
+
+- **Claude (Anthropic)**: membantu menerapkan pola Tutorial 10 pada bagian Experience dengan kasus yang mirip dari file portofolio
+
+#### Bagian yang dibantu AI
+
+1. Membaca kedua repositori (Django dan Flutter) dan memetakan field `Experience` di `serializers.py` ke model Dart.
+2. `lib/models/experience.dart` (`@JsonSerializable`, `includeToJson: false`, default untuk `thumbnail` yang bisa `null`).
+3. Metode `getExperiences()` dan `createExperience()` di `ApiClient`, serta `ApiException.displayMessage` untuk membaca pesan error DRF.
+4. Pembaruan `ExperienceCard` dan `LeftDrawer`; test `MockClient` untuk `ApiClient`, test model, dan widget test.
+
+#### Strategi prompting
+
+Saya melampirkan zip backend Django, zip proyek Flutter, dan teks tugas dari SCELE, lalu meminta AI untuk mengecek bagian mana saja yang harus saya adjust agar sesuai dengan goals yang harus dicapai di Individual Assignment 9 ini dari proyek portofolio web dan mobile. Saya meminta AI untuk membaca kode saya terlebih dahulu sebelum menulis kode baru. Contoh prompt: "bantu aku kerjain tugas mandiri terakhir di semester inih dongggg, tolong kasih tahu aku bagian mana yang masih kurang dan kasih aku contoh kode yang casenya serusa sama bagian yang kudu aku adjust".
+
+#### Log / bukti penggunaan AI
+
+(https://claude.ai/share/87688e17-a872-40e3-a45a-8bd6af5be896)
+
+#### Keterbatasan AI dan perbaikan manual
+
+- AI tidak bisa menjalankan Flutter maupun Django di lingkungannya, jadi kode belum pernah dieksekusi oleh AI. 
+- Form Assignment 8 memiliki field Institusi, Posisi, dan tanggal mulai/selesai yang tidak ada di model Django. Karena backend sengaja menetapkan `started_at` di server, field tersebut diganti dengan `title`, `category`, `description`, dan `thumbnail` agar sesuai API. 
+- Commit dan push saya lakukan sendiri secara bertahap, dan status CI hijau saya verifikasi sendiri di GitHub Actions.
 
 Seluruh hasil bantuan AI saya tinjau, uji, dan sesuaikan dengan struktur proyek. Saya bertanggung jawab atas pemahaman dan pengumpulan hasil akhir tugas ini.
