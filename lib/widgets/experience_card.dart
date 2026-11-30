@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 
-import '../screens/experience_form.dart';
-
-/// Kartu aksi di halaman utama untuk membuka form pengalaman.
+/// Kartu aksi di halaman utama untuk melihat dan menambah pengalaman.
 class ExperienceCard extends StatelessWidget {
   const ExperienceCard({super.key});
 
@@ -33,6 +34,22 @@ class ExperienceCard extends StatelessWidget {
                 onPressed: () {
                   Navigator.push(
                     context,
+                    MaterialPageRoute(
+                      builder: (context) => const ExperienceListScreen(),
+                    ),
+                  );
+                },
+                child: const Text('Lihat Pengalaman'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () async {
+                  final navigator = Navigator.of(context);
+                  if (!await ensureLoggedIn(context)) return;
+                  navigator.push(
                     MaterialPageRoute(
                       builder: (context) => const ExperienceFormPage(),
                     ),
